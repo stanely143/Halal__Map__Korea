@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ko" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>할랄 지도 (Halal Map Korea) — 대한민국 할랄 음식 &amp; 매장 AI 지도</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;600;700&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="22" height="22" fill="none">
+          <path d="M16 3C10.48 3 6 7.48 6 13c0 7.1 8.4 15.14 9.26 15.94a1.1 1.1 0 0 0 1.48 0C17.6 28.14 26 20.1 26 13c0-5.52-4.48-10-10-10Z" fill="#0F766E"/>
+          <path d="M18.9 9.2a4.9 4.9 0 1 0 0 7.6 3.9 3.9 0 1 1 0-7.6Z" fill="#FDE68A"/>
+          <circle cx="19.8" cy="13" r="1.15" fill="#FDE68A"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1 id="app-title">할랄 지도</h1>
+        <p id="app-subtitle">대한민국 할랄 음식·음식점 &amp; 편의점 실시간 AI 재고 지도</p>
+      </div>
+      <span class="scope-pill" id="scope-pill" title="대한민국 전역 한정 서비스">🇰🇷 KR Only</span>
+
+      <!-- Enlarged Search Box placed directly beside '할랄 지도' -->
+      <form id="search-form" class="search-box topbar-search-box" autocomplete="off">
+        <span class="search-icon" aria-hidden="true">🔍</span>
+        <input
+          type="text"
+          id="search-input"
+          class="search-input"
+          placeholder="가게 이름 또는 음식 이름 (예: 양고기, 케밥, 샤슬릭)"
+          data-i18n-placeholder="searchPlaceholder"
+          aria-label="가게 이름 또는 음식 이름"
+        />
+        <button type="button" id="btn-clear-search" class="btn-clear hidden" aria-label="검색어 지우기">✕</button>
+      </form>
+    </div>
+
+    <div class="topbar-actions">
+      <!-- User scenario quick helper -->
+      <button type="button" class="btn-pill btn-scenario" id="btn-scenario-lamb" title="무슬림 사용자 할랄 음식 찾기 시나리오 예시 실행">
+        <span>🍽️</span>
+        <span data-i18n="scenarioBtn">할랄 음식 찾기 예시</span>
+      </button>
+
+      <!-- Demographics & Language Ranking Modal -->
+      <button type="button" class="btn-pill btn-demographics" id="btn-demographics">
+        <span>📊</span>
+        <span data-i18n="demographicsBtn">국적 비율·언어 순위</span>
+      </button>
+
+      <!-- Language Selector -->
+      <div class="lang-picker-wrap">
+        <label for="lang-select" class="sr-only" data-i18n="langLabel">언어 선택</label>
+        <select id="lang-select" class="topbar-select lang-select" aria-label="Language">
+          <!-- Populated dynamically from i18n.js -->
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 2:8 Split Workspace -->
+  <main class="workspace" id="workspace">
+    <!-- LEFT PANEL (Default 20% = 2:8 ratio) -->
+    <aside class="left-panel" id="left-panel" aria-label="검색 및 목록 패널">
+      <!-- Search Feedback & Quick Food Chips -->
+      <section class="search-section">
+        <!-- Typo Auto-Correction / Unrecognizable Input / Policy Notice Banner -->
+        <div id="search-feedback" class="search-feedback hidden" role="status" aria-live="polite"></div>
+
+        <!-- Quick Food Keyword Chips -->
+        <div class="quick-chips" id="quick-chips" aria-label="빠른 음식 선택">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- Korea Administrative Region Filter (17 regions) -->
+      <section class="region-section">
+        <div class="section-header-row">
+          <label for="region-select" class="section-label" data-i18n="regionFilterLabel">대한민국 지역별 찾기</label>
+          <span class="result-count-badge" id="result-count-badge">0곳</span>
+        </div>
+        <div class="region-controls">
+          <select id="region-select" class="region-select">
+            <!-- Populated dynamically with all 17 administrative regions -->
+          </select>
+        </div>
+        <div class="region-group-pills" id="region-group-pills">
+          <!-- Quick macro-region pills: 전체, 수도권, 경상도, 충청도, 전라도, 강원·제주 -->
+        </div>
+      </section>
+
+      <!-- Mode Switch Tabs: Restaurants/Marts vs Live CVS/Mart Stock AI vs Online Order Sites -->
+      <nav class="panel-tabs" role="tablist">
+        <button type="button" class="panel-tab active" id="tab-places" role="tab" aria-selected="true" data-tab="places">
+          <span>🍽️</span>
+          <span data-i18n="tabPlaces">음식점·할랄마트</span>
+        </button>
+        <button type="button" class="panel-tab" id="tab-stock" role="tab" aria-selected="false" data-tab="stock">
+          <span>🏪</span>
+          <span data-i18n="tabStock">편의점·마트 AI</span>
+          <span class="live-dot" title="실시간 AI 분석"></span>
+        </button>
+        <button type="button" class="panel-tab" id="tab-online" role="tab" aria-selected="false" data-tab="online">
+          <span>🛒</span>
+          <span data-i18n="tabOnline">온라인 주문</span>
+        </button>
+      </nav>
+
+      <!-- Tab Content 1: Places List + Online Fallback -->
+      <section class="tab-content active" id="panel-places" role="tabpanel">
+        <!-- Certification Quick Filter -->
+        <div class="cert-filter-row" id="cert-filter-row">
+          <button type="button" class="cert-chip active" data-cert="all" data-i18n="certAll">전체</button>
+          <button type="button" class="cert-chip" data-cert="kmf" data-i18n="certKmf">KMF 인증</button>
+          <button type="button" class="cert-chip" data-cert="self" data-i18n="certSelf">자체 할랄</button>
+          <button type="button" class="cert-chip" data-cert="friendly" data-i18n="certFriendly">무슬림 친화</button>
+        </div>
+
+        <div id="places-list" class="places-list">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <!-- Fallback when 0 results on map: Online Halal Stores -->
+        <div id="online-fallback" class="online-fallback hidden">
+          <!-- Rendered dynamically -->
+        </div>
+      </section>
+
+      <!-- Tab Content 2: Real-Time Convenience Store & Mart Halal Stock Analyzer -->
+      <section class="tab-content" id="panel-stock" role="tabpanel">
+        <div class="stock-analyzer-header">
+          <div class="stock-ai-status">
+            <div class="ai-badge-row">
+              <span class="ai-pill" data-i18n="aiStockPill">⚡ AI 실시간 재고 분석</span>
+              <span class="stock-timestamp" id="stock-timestamp">방금 분석됨</span>
+            </div>
+            <p class="stock-subtitle" id="stock-subtitle" data-i18n="stockSubtitle">
+              내 주변 편의점(CU·GS25·세븐일레븐·이마트24)과 할랄마트의 할랄 상품 입고·재고를 실시간 분석합니다.
+            </p>
+          </div>
+          <div class="stock-controls-row">
+            <select id="stock-item-filter" class="stock-item-select" aria-label="할랄 상품 선택">
+              <option value="all" data-i18n="stockAllItems">전체 할랄 상품</option>
+            </select>
+            <button type="button" id="btn-refresh-stock" class="btn-refresh-stock" title="실시간 재고 다시 분석">
+              <span>🔄</span>
+              <span data-i18n="refreshStock">재분석</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="stock-list" class="stock-list">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <p class="stock-disclaimer" data-i18n="stockDisclaimer">
+          * 편의점·마트 POS 비공개 구간은 매장 위치·물류 입고 주기·사용자 실시간 제보를 결합한 AI 추정치로 제공됩니다.
+        </p>
+      </section>
+
+      <!-- Tab Content 3: Recommended South Korea Online Halal Ordering Sites -->
+      <section class="tab-content" id="panel-online" role="tabpanel">
+        <div class="online-panel-header">
+          <div class="ai-badge-row">
+            <span class="online-pill" data-i18n="onlinePill">🛒 국내 배송 할랄 쇼핑몰</span>
+            <span class="online-count-badge" id="online-count-badge">8곳</span>
+          </div>
+          <p class="stock-subtitle" data-i18n="onlineSubtitle">
+            집에서도 편하게! 전국 택배·새벽배송으로 할랄 음식과 정육·식자재를 주문할 수 있는 국내 검증 사이트입니다.
+          </p>
+          <div class="online-category-row" id="online-category-row">
+            <button type="button" class="cert-chip active" data-cat="all" data-i18n="onlineCatAll">전체</button>
+            <button type="button" class="cert-chip" data-cat="specialty" data-i18n="onlineCatSpecialty">할랄 전문몰</button>
+            <button type="button" class="cert-chip" data-cat="meat" data-i18n="onlineCatMeat">정육·식자재</button>
+            <button type="button" class="cert-chip" data-cat="marketplace" data-i18n="onlineCatMarket">종합 쇼핑몰</button>
+          </div>
+        </div>
+
+        <div id="online-stores-list" class="online-stores-list">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <p class="stock-disclaimer" data-i18n="onlineDisclaimer">
+          * 상세 주문 전 KMF·JAKIM·MUI 등 공식 할랄 인증 마크 및 원재료 표기를 다시 한 번 확인해 주세요.
+        </p>
+      </section>
+    </aside>
+
+    <!-- GOOGLE-STYLE HOVER-ONLY RESIZER DIVIDER -->
+    <div
+      class="split-resizer"
+      id="split-resizer"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="화면 비율 조절 바 (기본 3:7, 더블클릭 시 초기화)"
+      tabindex="0"
+    >
+      <div class="resizer-pill" aria-hidden="true">
+        <span class="resizer-dots">⋮</span>
+      </div>
+      <div class="resizer-tooltip" id="resizer-tooltip">30% : 70%</div>
+    </div>
+
+    <!-- RIGHT PANEL (Default 70% = 3:7 ratio) -->
+    <section class="right-panel" id="right-panel" aria-label="대한민국 할랄 지도">
+      <div id="map" class="map-canvas"></div>
+
+      <!-- Offline / CDN Fallback Interactive SVG Korea Map -->
+      <div id="svg-map-fallback" class="svg-map-fallback hidden" aria-label="대한민국 인터랙티브 지도"></div>
+
+      <!-- Floating Map Overlay Controls -->
+      <div class="map-floating-top">
+        <div class="map-info-pill" id="map-info-pill">
+          <span class="ratio-indicator" id="ratio-indicator">3 : 7</span>
+          <span class="divider-dot">•</span>
+          <span id="map-region-badge" data-i18n="allKoreaBadge">대한민국 전역</span>
+        </div>
+        <button type="button" class="btn-map-reset" id="btn-reset-korea" title="대한민국 전체 보기">
+          <span>🗺️</span>
+          <span data-i18n="resetKoreaView">전국 보기</span>
+        </button>
+        <button type="button" class="btn-map-toggle active" id="btn-toggle-landmarks" aria-pressed="true" title="지도 확대 시 랜드마크 표시 켜기/끄기">
+          <span>🏛️</span>
+          <span id="landmark-toggle-label">랜드마크 켜짐</span>
+        </button>
+      </div>
+
+      <!-- Map Legend -->
+      <div class="map-legend" id="map-legend">
+        <div class="legend-item"><span class="legend-dot dot-kmf"></span><span data-i18n="legendKmf">KMF 인증 식당</span></div>
+        <div class="legend-item"><span class="legend-dot dot-self"></span><span data-i18n="legendSelf">자체 할랄 식당</span></div>
+        <div class="legend-item"><span class="legend-dot dot-friendly"></span><span data-i18n="legendFriendly">무슬림 친화</span></div>
+        <div class="legend-item"><span class="legend-dot dot-mart"></span><span data-i18n="legendMart">할랄 마트·편의점</span></div>
+      </div>
+
+      <!-- Selected Store Floating Detail Card (quick action) -->
+      <div id="map-detail-drawer" class="map-detail-drawer hidden" role="dialog" aria-label="가게 상세 정보">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+  </main>
+
+  <!-- Demographics & Language Coverage Modal -->
+  <div id="demographics-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="demo-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="demo-modal-title" data-i18n="demoModalTitle">한국 내 무슬림 국적 비율 순위 &amp; 지원 언어</h2>
+          <p class="modal-sub" data-i18n="demoModalSub">
+            한국이슬람교중앙회(KMF) 추산 및 법무부 출입국·외국인정책 체류 통계를 반영한 언어 지원 현황
+          </p>
+        </div>
+        <button type="button" class="btn-modal-close" id="btn-close-demo-modal" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body" id="demographics-modal-body">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Spotlight Walkthrough Tour (dimmed backdrop + pointer arrow) -->
+  <div id="tour-overlay" class="tour-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div id="tour-spotlight" class="tour-spotlight"></div>
+    <div id="tour-popover" class="tour-popover" data-dir="top">
+      <div id="tour-arrow" class="tour-arrow" aria-hidden="true"></div>
+      <div class="tour-pop-head">
+        <span id="tour-step-badge" class="tour-step-badge">1 / 4</span>
+        <button type="button" id="tour-close" class="tour-close" aria-label="가이드 닫기">✕</button>
+      </div>
+      <h3 id="tour-title" class="tour-title">1단계 · 언어 및 현재 위치 설정</h3>
+      <p id="tour-desc" class="tour-desc">사용할 언어와 현재(기준) 위치를 고르세요.</p>
+      <div class="tour-pop-actions">
+        <button type="button" id="tour-prev" class="btn-tour-secondary">← 이전</button>
+        <div class="tour-right-btns">
+          <button type="button" id="tour-next" class="btn-tour-primary">다음 →</button>
+          <button type="button" id="tour-run-demo" class="btn-tour-primary hidden">▶ 예시 실행</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MapLibre GL JS (with SVG fallback handled in app.js) -->
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin=""></script>
+  <script src="i18n.js"></script>
+  <script src="data.js"></script>
+  <script src="search.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

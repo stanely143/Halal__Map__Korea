@@ -1,0 +1,2 @@
+# Halal Map Korea (대한민국 할랄 지도) — Streamlit Community Cloud Dependencies
+streamlit>=1.32.0
